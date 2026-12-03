@@ -1,9 +1,11 @@
 # Status
 
-2026-11-13. **The ladder passes: all four rungs.** The crate is proven equivalent to
+2026-12-02 (re-run at the new pin; first passed 2026-11-13). **The ladder passes: all four rungs.** The crate is proven equivalent to
 ym2413-python at the pin below. Used by famicom-rust and famicom-rust-fast (the VRC7).
 
-Reference: ym2413-python `67fdb1e983b62a5c1334fead4e8b157af45cd3a1` (`f88dccf` until the core's 2026-11-22
+Reference: ym2413-python `49d8e436c0d021fac183a9540c7282b4e1e653f5` (2026-12-02: the fixed
+`test_table_iii_6_modulation_index`, below; from the previous pin `67fdb1e` the core changed only
+in comments and SPDX headers. `67fdb1e` was `f88dccf` until the core's 2026-11-22
 history rewrite took its GPL harness out of every commit; the same code; the transcription's
 citations name `f88dccf`), cloned into the git-ignored
 `external/ym2413-python` (`scripts/fetch_ym2413python.sh`); its `reference/` directory was not
@@ -47,7 +49,7 @@ repository; `FAMICOM_PYTHON_DIR` and `SMS_PYTHON_DIR` name other checkouts. Trac
 | --- | --- |
 | rung 1, any test file | 30 of 30 |
 | rung 1 contract | 4 |
-| rung 1 manual | 17 |
+| rung 1 manual | 19 (17 before the fixed modulation-index test) |
 | rung 1 measured | 24 |
 | rung 1 community | 9 |
 | rung 1 provisional | 12 |
@@ -80,13 +82,15 @@ reference does.
 None in the core: no case where `src/ym2413_python/` looked wrong, and nothing was changed.
 In its tests:
 
-- **`test_manual.py::test_table_iii_6_modulation_index`, second half.** `first`, the first sample
-  where the fed-back modulator differs from the one without feedback, is 0 for every FB (the
-  notes are keyed by `note()`, whose writes run four samples before `attribute()` starts
-  reading). So `b[first - 1] + b[first - 2]` reads Python's `b[-1] + b[-2]`, the last two samples
-  of the 400, and the following `all(... for i in range(2, first))` checks nothing. The test
-  passes, but its second half does not test what its comment says. Transcribed as Python reads
-  it (negative indices from the end), with a note.
+- **`test_manual.py::test_table_iii_6_modulation_index`, second half** (found here, fixed
+  upstream in ym2413-python `49d8e43`, carried here at the new pin). `first`, the first sample
+  where the fed-back modulator differs from the one without feedback, was 0 for every FB (the
+  notes were keyed by `note()`, whose writes run four samples before `attribute()` starts
+  reading), so `b[first - 1] + b[first - 2]` read Python's `b[-1] + b[-2]` and the `all(...)`
+  over `range(2, first)` checked nothing. The test now keys with `press()`, keeps the key-on
+  history, checks the first difference against the term that caused it, checks every output
+  against the tests' own writing of spec 6.2-6.9 at its phase plus the term, and checks the
+  largest term against Table III-6.
 - Dead or idle code, harmless: `test_tremolo_is_3_7_hz` builds a `trace` it only checks for
   `not None`; `test_the_snare_at_f_number_0_shows_the_noise_alone` collects `heard` and checks
   only its length; `test_the_top_cymbal_is_two_peaks_and_reaches_full_scale` builds a first chip

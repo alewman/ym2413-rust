@@ -308,8 +308,10 @@ fn test_table_iii_6_modulation_index() {
         if fb != 0 {
             let swing = (2.0 * 2042.0) / 2f64.powi(8 - fb as i32); // the most the chip adds, in 1/1024 periods
             assert!((swing * 2.0 * PI / 1024.0 - printed).abs() / printed < 0.01);
-            // ...and the chip does add it: the first sample where the two differ is
-            // the first where the shifted sum of the previous two outputs is not 0.
+            // ...and the chip does add it. Both chips are keyed on without running
+            // (press), so sample 0 is the first keyed one, and each list starts with
+            // the two outputs the modulator held at key-on. The term fed back into
+            // sample i is the shifted sum of the two outputs before it.
             let options = Tone {
                 f_number: 0x100,
                 block: 2,
@@ -318,19 +320,40 @@ fn test_table_iii_6_modulation_index() {
             };
             let mut chip = tone_chip(&tone, options.clone());
             let mut still = tone_chip(&[0x21, 0x21, 0x00, 0, 0xF0, 0xF0, 0, 0], options);
+            let mut a = vec![chip.before_previous[0], chip.previous[0]];
+            let mut b = vec![still.before_previous[0], still.previous[0]];
             for each in [&mut chip, &mut still] {
-                note(each, 0, 0x100, 2);
+                press(each, 0, 0x100, 2);
             }
-            let a = attribute(&mut chip, |c| c.previous[0], 400);
-            let b = attribute(&mut still, |c| c.previous[0], 400);
-            let first = (0..400).find(|&i| a[i] != b[i]).unwrap() as isize;
+            let mut phases = Vec::new();
+            let mut attenuations = Vec::new();
+            for _ in 0..400 {
+                chip.run(SAMPLE);
+                still.run(SAMPLE);
+                a.push(chip.previous[0]);
+                b.push(still.previous[0]);
+                phases.push(chip.phase[0] >> 9);
+                attenuations.push(chip.level[0]); // TL, KSL and AM are all 0 here
+            }
             let shift = 8 - fb as i32;
-            // Python's b[first - 1] counts from the end when the index is negative, and
-            // `first` is 0 here (see docs/status.md, "Suspected errors in the reference"):
-            // kept as Python reads it.
-            let at = |i: isize| b[i.rem_euclid(b.len() as isize) as usize];
-            assert_ne!((at(first - 1) + at(first - 2)) >> shift, 0);
-            assert!((2..first).all(|i| (at(i - 1) + at(i - 2)) >> shift == 0));
+            let fed_back = |outputs: &[i32], i: usize| (outputs[i + 1] + outputs[i]) >> shift;
+
+            // The first sample where the two modulators differ is the first where
+            // the term is not 0 (until then the two histories are the same).
+            let first = (0..400).find(|&i| a[i + 2] != b[i + 2]).unwrap();
+            assert!(first > 0); // sample 0 sees the silent key-on history: nothing fed back
+            assert_ne!(fed_back(&b, first), 0);
+            assert!((0..first).all(|i| fed_back(&b, i) == 0));
+            // Every output is the operator (the tests' own writing of spec 6.2-6.9)
+            // at its phase moved by that term...
+            assert!((0..400).all(|i| {
+                a[i + 2] == reference_value(phases[i] + fed_back(&a, i), attenuations[i], false)
+            }));
+            // ...and the largest term, once the modulator swings at full scale, is
+            // the printed index: within 1%, or within one step of 1/1024 period
+            // where the shift's rounding is worth more than 1% (FB 1 and 2).
+            let largest = (0..400).map(|i| fed_back(&a, i).abs()).max().unwrap();
+            assert!((largest as f64 - swing).abs() <= f64::max(1.0, swing / 100.0));
         }
     }
 }
